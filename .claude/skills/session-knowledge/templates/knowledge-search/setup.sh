@@ -13,7 +13,7 @@ fi
 
 uv venv --python 3.13 "$VENV"
 uv pip install --python "$VENV/bin/python" \
-  lancedb openai google-genai tiktoken python-frontmatter pyarrow scikit-learn
+  lancedb==0.42.1 openai==3.72.0 google-genai==3.11.1 tiktoken==0.14.0 python-frontmatter pyarrow==26.0.1 scikit-learn==1.10.0
 
 echo "ok. venv: $VENV"
-echo "다음: export OPENAI_API_KEY=... 후  \"$VENV/bin/python\" index.py"
+echo "다음: OPENAI_API_KEY를 설정한 뒤  \"$VENV/bin/python\" index.py --dry-run"

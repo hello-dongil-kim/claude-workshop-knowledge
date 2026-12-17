@@ -14,7 +14,7 @@
 | 트랙 | 검색 방식 | 설치/비용 | 블록 |
 |---|---|---|---|
 | **기본 (Claude Code only)** | Claude가 **질의확장→grep→읽기→추론**으로 찾음(에이전트 검색) | **추가 0** (Claude Code 외 없음) | B0~B5 (+선택 B6·B7) |
-| **심화 (선택)** | 임베딩 벡터 색인 + 하이브리드 + 재순위 (멀티 LLM) | OpenAI/Gemini/로컬 택1 | B8 |
+| **심화 (선택)** | 임베딩 벡터 색인 + 하이브리드 + 재순위 | OpenAI/Gemini 택1 | B8 |
 
 > 대부분 **기본만으로 충분**. 노트가 수천+이거나 매번 빠른 시맨틱 검색이 필요하면 심화(B8).
 
@@ -37,12 +37,13 @@
 | 구분 | 항목 | 이유 |
 | ---- | ---- | ---- |
 | ✅ DO | **기본은 Claude Code only로 시작** | Claude Code 외 추가 설치·키·비용 0. 대부분 충분 |
-| ✅ DO | **검색 전에 구조부터** (index·frontmatter·MOC) | 임베딩 없이도 품질 절반은 구조에서 |
-| ✅ DO | **질의 확장 + 필터 + 근거 요구** | 단어 달라도 의미로 찾고, 환각 막음 |
+| ✅ DO | **검색 전에 구조부터** (index·frontmatter·MOC) | 임베딩 없이도 구조만으로 품질이 달라짐 |
+| ✅ DO | **질의 확장 + 필터 + 근거 요구** | 단어 달라도 의미로 찾고, 원문과 대조할 수 있음 |
 | ✅ DO | **원본은 진실의 원천** | 색인(심화)은 재생성 가능한 캐시 |
-| ✅ DO | **(심화) 키·DB는 Vault 밖, 멀티 LLM로 분산** | 동기화 충돌·공급자 종속 회피 |
+| ✅ DO | **(심화) 색인 전 `--dry-run`으로 전송 목록 확인** | 색인하면 노트 본문이 임베딩 공급자에게 전송됨 |
+| ✅ DO | **(심화) 키·DB는 Vault 밖** | 동기화 충돌·키 노출 회피 |
 | ❌ DON'T | **무작정 벡터부터** | 수백 규모면 에이전트 검색으로 충분. 벡터는 수천+ |
-| ❌ DON'T | **(심화) API 키·민감정보를 Vault·색인에 넣기** | 키는 환경변수로만 |
+| ❌ DON'T | **(심화) API 키·민감정보를 Vault·색인에 넣기** | 키는 환경변수로만, 숨김 입력으로 |
 | ❌ DON'T | **검색 점수에 과몰입** | 순위·체감으로 판단 |
 
 ---
@@ -56,17 +57,17 @@
 - Claude로 주제 지도(MOC)를 만든다
 - 색인 없이도 도는 가벼운 운영 루프를 갖춘다
 - (선택) 다관점 자가평가 / 팀 확장 청사진
-- (심화) 임베딩 벡터 RAG를 멀티 LLM(OpenAI/Gemini/로컬)로 추가한다
+- (심화) 임베딩 벡터 RAG를 OpenAI 또는 Gemini로 추가한다
 
 ## 사전 준비
 
 | 항목 | 요구사항 |
 | ---- | -------- |
-| 선행 | lv1→lv2→obsidian 이수(권장) 또는 운영 중인 Vault |
+| 선행 | 운영 중인 Vault + 스킬을 만들어 본 경험(Obsidian B7 또는 Lv.2 S2). Lv.1→Lv.2→Obsidian 순서를 권장 |
 | Claude Code | 설치 완료 |
 | Vault | 노트 수백 개 이상 권장 |
 | **기본 트랙** | **추가 준비 없음** (Claude Code 외 임베딩 API 키·파이썬·색인 비용 없음) |
-| 심화(B8)만 | OpenAI **또는** Gemini 키 1개(또는 로컬) + uv·Python |
+| 심화(B8)만 | OpenAI **또는** Gemini 키 1개 + [uv](https://docs.astral.sh/uv/) (Python은 uv가 받는다). 재순위·LLM 주제명은 OpenAI 키 필요 |
 
 ---
 
@@ -80,6 +81,8 @@
 
 처음이면 Block 0부터.
 
+**창을 두 개 쓴다.** 이 폴더를 연 대화(워크샵 창)에서 설명·퀴즈를 하고, 실습은 내 Vault를 연 다른 창(Vault 창)에서 한다. 실습을 마치면 워크샵 창으로 돌아와 "완료"를 입력한다.
+
 ---
 
 ## 커리큘럼
@@ -87,7 +90,7 @@
 ```text
 [기본 — Claude Code only]   B0 → B1 → B2 → B3 → B4 → B5   (+선택 B6·B7)
                            누적의벽 구조화 에이전트검색 검색품질 지식지도 운영
-[심화 — 선택]               B8  임베딩 색인 + 하이브리드 + 재순위 (멀티 LLM)
+[심화 — 선택]               B8  임베딩 색인 + 하이브리드 + 재순위
 ```
 
 | Block | 주제 | 트랙 | 산출물 |
@@ -106,7 +109,7 @@
 
 ## 진행 방법
 
-각 블록은 **2턴**(Phase A 설명+실습 → Phase B 퀴즈). 실행 후 "완료"/"다음" 입력. 진도는 `progress.md`로 저장(템플릿 제공).
+각 블록은 **2턴**(Phase A 설명+실습 → Phase B 산출물 확인+퀴즈). 실행 후 "완료"/"다음" 입력. 진도는 이 폴더 맨 위의 `progress.md`에 저장된다.
 
 ---
 
@@ -115,12 +118,15 @@
 ```text
 claude-workshop-knowledge/
 ├── README.md
+├── scripts/
+│   ├── check_blocks.py                (구조 검사)
+│   └── test_knowledge_search.py       (심화 코드 시험 — 키·과금 없음)
 └── .claude/skills/session-knowledge/
     ├── SKILL.md                       (튜터 라우터)
     ├── references/ (9)                (block0~8: 기본 B0~B5 · 선택 B6·B7 · 심화 B8)
     └── templates/
         ├── vault-search-skill/        (기본 산출물: 에이전트 검색 스킬, 파이썬 없음)
-        ├── knowledge-search/ (8)      (심화 B8: 벡터 RAG 코드 — OpenAI/Gemini 멀티 LLM)
+        ├── knowledge-search/ (8)      (심화 B8: 벡터 RAG 코드 — OpenAI/Gemini)
         ├── progress-template.md
         ├── vault-claude-md-snippet.md
         └── safety-cost-checklist.md   (심화 전용)

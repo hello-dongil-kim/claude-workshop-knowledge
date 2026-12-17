@@ -1,4 +1,5 @@
 @echo off
+chcp 65001 >nul
 REM knowledge-search 1회 셋업 (Windows). venv DB는 Vault 밖(%LOCALAPPDATA%)에 둔다.
 setlocal
 
@@ -13,9 +14,9 @@ if errorlevel 1 (
   exit /b 1
 )
 
-uv venv --python 3.13 "%VENV%"
-uv pip install --python "%VENV%\Scripts\python.exe" lancedb openai google-genai tiktoken python-frontmatter pyarrow scikit-learn
+uv venv --python 3.13 "%VENV%" || exit /b 1
+uv pip install --python "%VENV%\Scripts\python.exe" lancedb==0.42.1 openai==3.72.0 google-genai==3.11.1 tiktoken==0.14.0 python-frontmatter pyarrow==26.0.1 scikit-learn==1.10.0 || exit /b 1
 
 echo ok. venv: %VENV%
-echo 다음: set OPENAI_API_KEY=... 후  "%VENV%\Scripts\python.exe" index.py
+echo 다음: OPENAI_API_KEY를 설정한 뒤  "%VENV%\Scripts\python.exe" index.py --dry-run
 endlocal

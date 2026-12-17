@@ -53,23 +53,24 @@
 
 ### 반복 가능하게 — "검색 스킬"로
 
-매번 4단계를 설명하기 번거로우니, 이 방식을 **Vault 검색 스킬**로 굳힌다. `templates/vault-search-skill/`을 Vault의 `.claude/skills/knowledge-find/`에 복사하면 "지식 검색해줘: 질문"으로 호출 → Claude가 질의확장→grep→읽기→추론을 자동 수행.
+매번 4단계를 설명하기 번거로우니, 이 방식을 **Vault 검색 스킬**로 굳힌다. `templates/vault-search-skill/`을 Vault의 `.claude/skills/knowledge-find/`에 복사하면 `/knowledge-find 질문`으로 호출 → Claude가 질의확장→grep→읽기→추론을 자동 수행.
 
 ---
 
 ## EXECUTE
 
 **Step 1: 손으로 한 번 — 에이전트 검색을 Claude에게 시키기**
-- "내 Vault에서 '○○' 관련 노트를 찾아줘. **먼저 동의어로 검색어를 넓히고**, frontmatter로 좁히고, 후보를 읽어본 뒤, 내 질문에 맞는 순으로 상위 5개를 근거와 함께 보여줘."
+- (Vault 창에서) "(승인한 폴더)에서 '○○' 관련 노트를 찾아줘. **먼저 동의어로 검색어를 넓히고**, frontmatter로 좁히고, 후보를 읽어본 뒤, 내 질문에 맞는 순으로 상위 5개를 근거와 함께 보여줘."
 - 단순 grep 대비 더 적절한 노트가 위로 오는지 관찰.
 
 **Step 2: 검색 스킬 설치**
-- `templates/vault-search-skill/`를 Vault의 `.claude/skills/knowledge-find/`(모든 프로젝트에서 쓰려면 `~/.claude/skills/knowledge-find/`)에 복사하게 시키고, 내 Vault 경로·구조에 맞게 다듬어줘.
+- "`<워크샵 폴더>/.claude/skills/session-knowledge/templates/vault-search-skill/SKILL.md`를 이 Vault의 `.claude/skills/knowledge-find/SKILL.md`로 복사하고, '설정' 부분을 승인한 폴더와 내 구조에 맞게 채워줘." (`<워크샵 폴더>`는 이 레포를 둔 전체 경로)
+- 모든 프로젝트에서 쓰려면 대상을 `~/.claude/skills/knowledge-find/`로 바꾼다.
 
 **Step 3: 스킬로 호출**
-- "지식 검색: ○○" 식으로 불러 결과 확인.
+- Vault 창에서 **새 대화**를 열고 `/knowledge-find ○○`로 불러 결과 확인. Vault에만 설치했다면 워크샵 창에서는 이 스킬이 보이지 않는다.
 
-> ✅ **이렇게 되면 성공:** 단어를 직접 안 쓴 질문(예: 글엔 "구별짓기", 내 질문은 "취향이 계급")에도 관련 노트가 상위에 뜨면 성공 — Claude가 의미로 찾고 있는 것이다.
+> ✅ **이렇게 되면 성공:** 단어를 직접 안 쓴 질문(예: 글엔 "구별짓기", 내 질문은 "취향이 계급")에도 `/knowledge-find`가 관련 노트를 **근거 문장과 함께** 상위에 보여 주면 성공 — Claude가 의미로 찾고 있는 것이다.
 
 ---
 위 내용을 직접 실행해보세요.

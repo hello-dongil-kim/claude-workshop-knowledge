@@ -2,9 +2,9 @@
 
     python search.py "질문"               # 하이브리드(벡터+BM25, RRF) top-5
     python search.py "질문" -k 8 --json
-    python search.py "질문" --rerank       # + gpt-4o-mini 재순위화
+    python search.py "질문" --rerank       # + LLM 재순위화 (OpenAI 키 필요)
     python search.py "질문" --tag 브랜드     # 태그 필터
-    python search.py "질문" --since 2025-01 # date >= 필터
+    python search.py "질문" --since 2025-01 # date(없으면 created) >= 필터
     python search.py "질문" --type clipping
     python search.py "질문" --vector-only   # 순수 벡터
 """
@@ -35,22 +35,22 @@ def main() -> int:
     ap.add_argument("--type", dest="dtype", default=None)
     args = ap.parse_args()
 
-    d = C.db()
-    if C.TABLE not in d.list_tables().tables:
-        print("no index yet. run: python index.py", file=sys.stderr)
-        return 2
-    tbl = d.open_table(C.TABLE)
+    if args.k < 1:
+        ap.error("-k는 1 이상이어야 합니다")
+
+    tbl = C.open_index()
 
     where = []
     if args.tag:
-        where.append(f"tags LIKE '%{args.tag}%'")
+        # tags는 공백으로 이어 저장한다 → 앞뒤 공백을 붙여 태그 하나와 정확히 맞춘다
+        where.append(f"strpos(concat(' ', tags, ' '), {C.sql_str(f' {args.tag} ')}) > 0")
     if args.dtype:
-        where.append(f"doc_type = '{args.dtype}'")
+        where.append(f"doc_type = {C.sql_str(args.dtype)}")
     if args.since:
-        where.append(f"date >= '{args.since}'")
+        where.append(f"date >= {C.sql_str(args.since)}")
     flt = " AND ".join(where) if where else None
 
-    pool = args.k * 6
+    pool = args.k * 20      # 긴 문서 하나가 후보를 다 채우지 않게 넉넉히
     qvec = C.embed([args.query])[0]
 
     vq = tbl.search(qvec).metric("cosine").limit(pool)
@@ -65,8 +65,8 @@ def main() -> int:
             if flt:
                 fq = fq.where(flt)
             fts_hits = fq.to_list()
-        except Exception:
-            fts_hits = []
+        except Exception as e:
+            print(f"  ! 키워드 검색 실패, 벡터 결과만 보여줍니다: {e}", file=sys.stderr)
 
     fused: dict = {}
     for rank, r in enumerate(vec_hits):

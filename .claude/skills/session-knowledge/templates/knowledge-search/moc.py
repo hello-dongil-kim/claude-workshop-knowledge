@@ -3,12 +3,16 @@
 인덱스 임베딩을 재활용해 문서를 주제 클러스터링(KMeans) → 주제별 MOC 마크다운 생성.
 평면 더미 위에 '항해 가능한 지도'를 얹는다(②정보계층 = 지식그래프).
 
-    python moc.py --out ~/Documents/MyVault/_moc          # 키워드 라벨
-    python moc.py --out ~/Documents/MyVault/_moc --k 50 --llm   # gpt-4o-mini 주제명
+    python moc.py --out ~/Documents/MyVault/_moc_vector                # 키워드 라벨
+    python moc.py --out ~/Documents/MyVault/_moc_vector --k 50 --llm   # LLM 주제명 (OpenAI 키 필요)
+
+--out은 이 스크립트 전용 폴더다. 다시 돌리면 지난번에 만든 파일을 지우고 새로 쓴다.
+손으로 만든 지도(_moc/)와 섞지 않는다.
 """
 from __future__ import annotations
 
 import argparse
+import json
 import re
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -24,6 +28,7 @@ the a an of for to in on and or with how why what is are be by from your you we 
 """.split())
 DATE_RE = re.compile(r"^\d{6,8}$")
 NUM_RE = re.compile(r"^\d+$")
+MARK = "knowledge-search"     # frontmatter의 generated_by가 이 값인 파일만 다시 쓰거나 지운다
 TOKEN_SPLIT = re.compile(r"[ _\-/\(\)\[\]·,.~!?…“”\"'’]+")
 
 
@@ -45,16 +50,31 @@ def llm_label(titles: list[str]) -> str:
               "주제명을 2~5어절로 하나만 출력하라. 매체명·날짜·기자명 제외, 설명 없이 주제명만.\n\n"
               + "\n".join(f"- {t}" for t in titles[:25]))
     try:
-        r = cl.chat.completions.create(model=C.RERANK_MODEL, temperature=0.2,
+        r = cl.chat.completions.create(model=C.RERANK_MODEL,
                                        messages=[{"role": "user", "content": prompt}])
         return r.choices[0].message.content.strip().strip('"').strip("'").replace("\n", " ").strip()
-    except Exception:
+    except Exception as e:
+        print(f"  ! 주제명 생성 실패, 키워드로 대신합니다: {e}")
         return label(titles)
 
 
 def slug(name: str) -> str:
     s = re.sub(r"[ /\\:|]+", "_", name.strip())
     return re.sub(r"[^\w가-힣_]", "", s) or "기타"
+
+
+def is_mine(p: Path) -> bool:
+    try:
+        return C.frontmatter.load(str(p)).get("generated_by") == MARK
+    except Exception:
+        return False
+
+
+def link_path(path: str, rel: str) -> str:
+    """위키링크는 Vault 기준 경로로 건다. 하위 폴더만 색인했어도 링크가 맞게."""
+    p, vault = Path(path), C.VAULT.resolve()
+    p = p.relative_to(vault) if p.is_relative_to(vault) else Path(rel)
+    return p.with_suffix("").as_posix()
 
 
 def main() -> int:
@@ -64,21 +84,19 @@ def main() -> int:
     ap.add_argument("--llm", action="store_true")
     args = ap.parse_args()
 
-    d = C.db()
-    if C.TABLE not in d.list_tables().tables:
-        print("no index. run index.py first.")
-        return 2
-    tbl = d.open_table(C.TABLE)
-    rows = tbl.search().select(["doc_id", "rel", "title", "vector"]).limit(10_000_000).to_list()
+    tbl = C.open_index()
+    rows = tbl.search().select(["doc_id", "path", "rel", "title", "vector"]).limit(10_000_000).to_list()
 
     vecs: dict[str, list] = defaultdict(list)
     meta: dict[str, tuple[str, str]] = {}
     for r in rows:
         vecs[r["doc_id"]].append(r["vector"])
-        meta[r["doc_id"]] = (r["title"], r["rel"])
+        meta[r["doc_id"]] = (r["title"], link_path(r["path"], r["rel"]))
     ids = list(vecs)
-    if len(ids) < args.k:
-        args.k = max(2, len(ids) // 2)
+    if len(ids) < 2:
+        print("문서가 2개 이상 있어야 주제를 나눌 수 있습니다.")
+        return 2
+    args.k = max(1, args.k) if len(ids) >= args.k else max(2, len(ids) // 2)
     X = np.array([np.mean(vecs[i], axis=0) for i in ids], dtype=np.float32)
     X /= (np.linalg.norm(X, axis=1, keepdims=True) + 1e-9)
     print(f"docs={len(ids)} dim={X.shape[1]} k={args.k}")
@@ -90,8 +108,12 @@ def main() -> int:
 
     out = Path(args.out).expanduser()
     out.mkdir(parents=True, exist_ok=True)
-    idx = ["---", "title: 지식 지도 (MOC 인덱스)", "type: docs", "tags: [MOC]", "---", "",
-           f"# 주제 지도 ({args.k}개 토픽)", ""]
+    old = list(out.glob("*.md"))
+    if not all(is_mine(p) for p in old):
+        print(f"{out}에 직접 만든 파일이 있습니다. 빈 폴더나 전용 폴더를 --out으로 지정하세요.")
+        return 2
+    idx = ["---", "title: 지식 지도 (MOC 인덱스)", "type: docs", "tags: [MOC]",
+           f"generated_by: {MARK}", "---", "", f"# 주제 지도 ({args.k}개 토픽)", ""]
 
     named = []
     for cid, members in clusters.items():
@@ -99,20 +121,29 @@ def main() -> int:
         named.append((name, members))
     named.sort(key=lambda x: -len(x[1]))
 
+    pages: dict[str, str] = {}
     seen: Counter = Counter()
     for rank, (name, members) in enumerate(named, 1):
         base = slug(name); seen[base] += 1
         if seen[base] > 1:
             base = f"{base}_{seen[base]}"
         slug_name = f"{rank:02d}_{base}"
-        lines = ["---", f"title: 'MOC — {name}'", "type: docs", "tags: [MOC]", "---", "",
+        lines = ["---", f"title: {json.dumps(f'MOC — {name}', ensure_ascii=False)}", "type: docs",
+                 "tags: [MOC]", f"generated_by: {MARK}", "---", "",
                  f"# MOC — {name}  ({len(members)}건)", ""]
-        for title, rel in sorted((meta[m] for m in members), key=lambda x: x[0]):
-            lines.append(f"- [[{Path(rel).stem}|{title}]]")
-        (out / f"{slug_name}.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        for title, link in sorted((meta[m] for m in members), key=lambda x: x[0]):
+            # 같은 이름의 노트가 여러 폴더에 있을 수 있어 경로로 건다
+            shown = re.sub(r"[\[\]|]", " ", title)
+            lines.append(f"- [[{link}|{shown}]]")
+        pages[f"{slug_name}.md"] = "\n".join(lines) + "\n"
         idx.append(f"- [[{slug_name}|{name}]] — {len(members)}건")
 
-    (out / "_index.md").write_text("\n".join(idx) + "\n", encoding="utf-8")
+    pages["_index.md"] = "\n".join(idx) + "\n"
+
+    for p in old:       # 주제명이 바뀌면 파일명도 바뀐다 → 새 내용이 다 준비된 뒤 지난 생성물을 치운다
+        p.unlink()
+    for fname, text in pages.items():
+        (out / fname).write_text(text, encoding="utf-8")
     print(f"wrote {len(named)} MOCs + _index.md to {out}")
     return 0
 
