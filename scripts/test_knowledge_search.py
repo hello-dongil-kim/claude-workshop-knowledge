@@ -112,6 +112,11 @@ def test_filters():
     assert hits("--tag", "브랜드") == {"a.md"}, "브랜드전략까지 잡으면 안 된다"
     assert hits("--tag", "it's") == {"b.md"}
     assert hits("--since", "2025-06") == {"a.md"}
+    moved = (VAULT / "b.md").rename(TMP / "b.moved")        # 색인한 뒤 Vault 밖으로 옮긴 노트
+    try:
+        assert "b.md" not in hits(), "옮긴 노트는 다음 갱신 전에도 결과에 나오지 않는다"
+    finally:
+        moved.rename(VAULT / "b.md")
 
 
 def test_other_target_or_model_needs_rebuild():
@@ -189,6 +194,14 @@ def test_rebuild_failure_keeps_old_index():
     sent.clear()
     for _ in range(2):          # 몇 번을 돌려도 멈춘다 (한 번 멈추고 다음에 전체를 보내면 안 된다)
         assert run("index.py")[0] == 2 and not sent, "색인이 없어졌으면 평소 갱신은 보내지 않고 멈춘다"
+    C.embed = broken            # 복구용 재구축이 실패해도 계속 멈춘다
+    try:
+        with contextlib.suppress(RuntimeError):
+            run("index.py", "--rebuild")
+    finally:
+        C.embed = embed
+    sent.clear()
+    assert old.exists() and run("index.py")[0] == 2 and not sent, "재구축이 실패한 뒤에도 평소 갱신은 보내지 않는다"
     assert run("index.py", "--rebuild")[0] == 0 and rels() == before and not old.exists()
     assert any("브랜드 메모" in s for s in sent), "지난 사본을 되살리지 않고 원본으로 다시 만든다"
     C.LEGACY_META.write_text("{}", encoding="utf-8")     # 예전 위치의 설정은 새 색인이 자리 잡은 뒤에만 지운다
@@ -229,6 +242,11 @@ def test_moc_rewrites_only_its_own_files():
     before = mine.read_text(encoding="utf-8")
     assert run("moc.py", "--out", mine.parent)[0] == 2
     assert mine.read_text(encoding="utf-8") == before
+    link = out / "manual.md"                # 생성물을 가리키는, 직접 만든 링크
+    with contextlib.suppress(OSError):
+        link.symlink_to(out / "_index.md")
+        assert run("moc.py", "--out", out, "--k", 2)[0] == 2 and link.is_symlink(), "직접 만든 링크를 지우지 않는다"
+        link.unlink()
     caps = TMP / "caps/_INDEX.MD"           # 대소문자를 가리지 않는 파일 시스템에서는 _index.md와 같은 파일이다
     caps.parent.mkdir()
     caps.write_text("손으로 만든 지도\n", encoding="utf-8")
@@ -250,6 +268,14 @@ def test_subfolder_index_links_from_vault_and_prunes_to_zero():
     assert "색인 대상:" in run("search.py", "질문")[1]
     assert run("moc.py", "--out", TMP / "moc2", "--k", 2)[0] == 0
     assert "[[res/c|c]]" in "".join(p.read_text(encoding="utf-8") for p in (TMP / "moc2").glob("*.md"))
+    C.db().drop_table(C.TABLE)              # 색인 표만 사라지고 설정(대상: res)은 남은 상태
+    sent.clear()
+    assert run("index.py")[0] == 2 and not sent, "남은 설정과 대상이 다르면 넓혀서 보내지 않는다"
+    assert run("index.py", "--rebuild", "--target", VAULT / "res")[0] == 0
+    only = note("vault/res/t.md", "", title="제목만", tags=["꼬리표"])
+    out = run("index.py", "--dry-run", "--target", VAULT / "res")[1]
+    assert "약 0토큰" not in out and "태그" in out, "미리 보기는 실제로 보내는 글을 센다"
+    only.unlink()
     for p in notes:
         p.unlink()
     sent.clear()

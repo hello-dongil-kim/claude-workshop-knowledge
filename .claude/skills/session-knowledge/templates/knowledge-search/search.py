@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from pathlib import Path
 
 import common as C
 
@@ -78,7 +79,7 @@ def main() -> int:
     best: dict = {}
     for item in ranked_chunks:
         r = item["r"]
-        if r["path"] not in best:
+        if r["path"] not in best and Path(r["path"]).is_file():     # 옮기거나 지운 노트는 다음 갱신 전에도 내보내지 않는다
             best[r["path"]] = {
                 "title": r["title"], "rel": r["rel"], "path": r["path"],
                 "heading": r.get("heading", ""), "date": r.get("date", ""),

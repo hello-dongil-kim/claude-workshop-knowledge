@@ -26,6 +26,15 @@ def existing_hashes(tbl) -> dict[str, str]:
     return {r["doc_id"]: r["fhash"] for r in rows}
 
 
+def embed_inputs(doc: dict) -> tuple[list, list[str]]:
+    """노트 하나에서 (조각, 임베딩 공급자에게 보낼 글) 목록을 만든다. 미리 보기와 실제 색인이 같은 것을 쓴다."""
+    pieces = C.md_chunk(doc["content"])
+    if not pieces:
+        fallback = f"{doc['title']} {doc['tags']}".strip()
+        pieces = [("", fallback)] if fallback else []
+    return pieces, [f"{doc['title']}\n{ctx}\n{txt}" for ctx, txt in pieces]
+
+
 def main() -> int:
     live = C.DB_DIR
     try:
@@ -54,30 +63,33 @@ def _main() -> int:
     if args.dry_run:
         tokens = 0
         for f in files:
-            tokens += sum(len(C._enc.encode(t, disallowed_special=()))
-                          for _, t in C.md_chunk(C.read_doc(f)["content"]))
+            tokens += sum(len(C._enc.encode(t, disallowed_special=())) for t in embed_inputs(C.read_doc(f))[1])
             print(f"  {f.relative_to(target)}")
-        print(f"대상 {len(files)}개, 본문 약 {tokens:,}토큰. 이 본문이 임베딩 공급자에게 전송됩니다.")
+        print(f"대상 {len(files)}개, 약 {tokens:,}토큰. 각 노트의 제목·소제목·본문(본문이 없으면 제목과 태그)이 "
+              "임베딩 공급자에게 전송됩니다.")
         return 0
 
     # db.old는 재구축이 색인을 바꾸는 몇 순간에만 있다. 남아 있으면 그때 멈춘 것이다.
     # 되살리지 않고 지운다: 일부러 지운 색인이 지난 사본에서 돌아오면 안 된다. 색인은 원본으로 다시 만들 수 있다.
     old = C.DB_DIR.with_name("db.old")
-    if old.exists():
-        if not args.rebuild and C.TABLE not in C.db().list_tables().tables:
+    has_table = C.TABLE in C.db().list_tables().tables
+    if old.exists() and not has_table:
+        if not args.rebuild:
             # 전에 색인한 대상(하위 폴더일 수 있다)을 알 수 없다. 기본 대상으로 조용히 넓혀 보내지 않는다.
             # 사본은 여기서 지우지 않는다: 지우면 다음 평소 갱신이 처음 설치처럼 전체를 보낸다
             print("지난 재구축이 중간에 멈춰 색인이 없습니다. --dry-run 으로 전송될 목록을 확인한 뒤, "
                   f"같은 대상에 --rebuild 를 붙여 다시 만드세요.\n지난 사본({old})은 재구축이 끝나면 지워집니다.",
                   file=sys.stderr)
             return 2
+        # --rebuild: 사본은 새 색인이 자리 잡을 때까지 둔다. 재구축이 실패해도 평소 갱신이 계속 멈추게
+    elif old.exists():      # 색인은 멀쩡하고 지난 사본만 남았다 → 지운다
         try:
             shutil.rmtree(old)
         except OSError as e:
             print(f"지난 재구축이 남긴 사본을 지우지 못했습니다: {old} ({e})\n직접 지운 뒤 다시 실행하세요.", file=sys.stderr)
             return 2
 
-    if not args.rebuild and C.TABLE in C.db().list_tables().tables and meta != now:
+    if not args.rebuild and (has_table or meta) and meta != now:    # 표만 사라지고 설정이 남은 경우도 넓히지 않는다
         print(f"기존 색인과 설정이 다릅니다.\n  기존: {meta}\n  지금: {now}\n"
               "바꾸려면 --rebuild 를 붙이세요(전체를 다시 임베딩합니다).", file=sys.stderr)
         return 2
@@ -113,15 +125,11 @@ def _main() -> int:
             skipped += 1
             continue
 
-        pieces = C.md_chunk(doc["content"])
+        pieces, inputs = embed_inputs(doc)
         if not pieces:
-            fallback = f"{doc['title']} {doc['tags']}".strip()
-            if not fallback:
-                skipped += 1
-                continue
-            pieces = [("", fallback)]
-        embed_inputs = [f"{doc['title']}\n{ctx}\n{txt}" for ctx, txt in pieces]
-        vecs = C.embed(embed_inputs)
+            skipped += 1
+            continue
+        vecs = C.embed(inputs)
         if len(vecs) != len(pieces):
             raise SystemExit(f"임베딩 개수가 맞지 않습니다: {f.name}")
 
@@ -154,12 +162,15 @@ def _main() -> int:
             return 1
         C.save_meta(now)        # 설정은 색인 폴더 안에 있다 → 폴더를 바꾸면 색인과 설정이 한 번에 바뀐다
         del tbl
-        if live.exists():
+        recovering = old.exists()       # 지난 사본이 남아 있다 = 라이브에는 색인 표가 없다(시작부에서 확인)
+        if recovering:
+            shutil.rmtree(live, ignore_errors=True)
+        elif live.exists():
             live.rename(old)
         try:
             C.DB_DIR.rename(live)
-        except BaseException:   # 바꾸다 실패하면 기존 색인(설정 포함)으로 되돌린다
-            if old.exists():
+        except BaseException:   # 바꾸다 실패하면 기존 색인(설정 포함)으로 되돌린다. 복구 중이면 사본을 그대로 둔다
+            if not recovering and old.exists():
                 old.rename(live)
             raise
         if old.exists():

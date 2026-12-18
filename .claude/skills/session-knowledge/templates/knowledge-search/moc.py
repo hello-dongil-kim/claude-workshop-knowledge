@@ -64,8 +64,8 @@ def slug(name: str) -> str:
 
 
 def is_mine(p: Path) -> bool:
-    try:
-        return C.frontmatter.load(str(p)).get("generated_by") == MARK
+    try:        # 링크는 가리키는 파일이 생성물이어도 직접 만든 것으로 본다
+        return not p.is_symlink() and C.frontmatter.load(str(p)).get("generated_by") == MARK
     except Exception:
         return False
 
@@ -90,6 +90,8 @@ def main() -> int:
     vecs: dict[str, list] = defaultdict(list)
     meta: dict[str, tuple[str, str]] = {}
     for r in rows:
+        if not Path(r["path"]).is_file():       # 옮기거나 지운 노트는 다음 갱신 전에도 지도에 넣지 않는다
+            continue
         vecs[r["doc_id"]].append(r["vector"])
         meta[r["doc_id"]] = (r["title"], link_path(r["path"], r["rel"]))
     ids = list(vecs)
@@ -144,7 +146,7 @@ def main() -> int:
         dst = out / fname
         C.write_whole(dst, text)
     for p in old:       # 주제명이 바뀌면 파일명도 바뀐다 → 새 파일을 다 쓴 뒤에 남은 지난 생성물을 치운다
-        if p.is_symlink() or (p.exists() and not any(p.samefile(out / n) for n in pages)):
+        if p.exists() and not any(p.samefile(out / n) for n in pages):
             p.unlink()
     print(f"wrote {len(named)} MOCs + _index.md to {out}")
     return 0
