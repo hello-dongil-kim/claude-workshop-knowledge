@@ -60,16 +60,12 @@ def _main() -> int:
         print(f"대상 {len(files)}개, 본문 약 {tokens:,}토큰. 이 본문이 임베딩 공급자에게 전송됩니다.")
         return 0
 
-    # 표지 파일은 색인을 바꾸는 동안에만 있다. 표지가 없으면 db.old는 되살리지 않는다
-    # (일부러 지운 색인이 지난 사본에서 돌아오면 안 된다)
-    old, swapping = C.DB_DIR.with_name("db.old"), C.DB_DIR.with_name("db.swapping")
-    if swapping.exists():
-        if old.exists() and not (C.DB_DIR.exists() and any(C.DB_DIR.iterdir())):
-            if C.DB_DIR.exists():       # 그 사이 검색이 만든 빈 폴더
-                C.DB_DIR.rmdir()
-            old.rename(C.DB_DIR)
-            print("지난 재구축이 중간에 멈춰 기존 색인을 되살렸습니다.", file=sys.stderr)
-        swapping.unlink()
+    # db.old는 재구축이 색인을 바꾸는 몇 순간에만 있다. 남아 있으면 그때 멈춘 것이다.
+    # 되살리지 않고 지운다: 일부러 지운 색인이 지난 사본에서 돌아오면 안 된다. 색인은 원본으로 다시 만들 수 있다.
+    old = C.DB_DIR.with_name("db.old")
+    if old.exists():
+        shutil.rmtree(old)
+        print("지난 재구축이 중간에 멈춰 남은 사본을 지웠습니다. 색인이 없으면 --rebuild 로 다시 만드세요.", file=sys.stderr)
 
     if not args.rebuild and C.TABLE in C.db().list_tables().tables and meta != now:
         print(f"기존 색인과 설정이 다릅니다.\n  기존: {meta}\n  지금: {now}\n"
@@ -145,24 +141,16 @@ def _main() -> int:
             shutil.rmtree(C.DB_DIR, ignore_errors=True)
             print("읽지 못한 노트가 있어 기존 색인을 그대로 둡니다. 고친 뒤 다시 --rebuild 하세요.", file=sys.stderr)
             return 1
+        C.save_meta(now)        # 설정은 색인 폴더 안에 있다 → 폴더를 바꾸면 색인과 설정이 한 번에 바뀐다
         del tbl
-        old_meta = C.load_meta()
-        if old.exists():
-            shutil.rmtree(old)      # 지난 사본을 못 지우면 멈춘다 (남겨 두지 않는다)
-        swapping.touch()
         if live.exists():
             live.rename(old)
         try:
             C.DB_DIR.rename(live)
-            C.save_meta(now)
-        except BaseException:   # 바꾸다 실패하면 기존 색인과 설정으로 되돌린다
+        except BaseException:   # 바꾸다 실패하면 기존 색인(설정 포함)으로 되돌린다
             if old.exists():
-                shutil.rmtree(live, ignore_errors=True)
                 old.rename(live)
-                C.save_meta(old_meta)
-            swapping.unlink(missing_ok=True)
             raise
-        swapping.unlink(missing_ok=True)
         if old.exists():
             shutil.rmtree(old)      # 못 지우면 오류로 알린다. 지난 색인이 디스크에 남기 때문이다
     return 1 if failed else 0

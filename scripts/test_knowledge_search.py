@@ -122,10 +122,10 @@ def test_other_target_or_model_needs_rebuild():
         assert run("search.py", "질문")[0] != 0
     finally:
         C.EMBED_MODEL = model
-    meta = C.META.read_text(encoding="utf-8")
-    C.META.unlink()                     # 이전 버전이 만든, 설정 기록이 없는 색인
+    meta = C.meta_path().read_text(encoding="utf-8")
+    C.meta_path().unlink()                     # 이전 버전이 만든, 설정 기록이 없는 색인
     assert run("index.py")[0] == 2
-    C.META.write_text(meta, encoding="utf-8")
+    C.meta_path().write_text(meta, encoding="utf-8")
 
 
 def test_search_refuses_index_of_another_vault():
@@ -184,18 +184,11 @@ def test_rebuild_failure_keeps_old_index():
     assert run("index.py", "--rebuild")[0] == 0 and rels() == before
     old, new = C.DB_DIR.with_name("db.old"), C.DB_DIR.with_name("db.new")
     assert not old.exists() and not new.exists()
-    mark = C.DB_DIR.with_name("db.swapping")
-    C.DB_DIR.rename(old)        # 바꾸는 도중에 멈춘 상태: 기존 색인이 db.old에만 있고 표지가 남아 있다
-    C.DB_DIR.mkdir()            # 그 사이 검색을 돌리면 빈 폴더가 생긴다
-    mark.touch()
-    assert run("index.py")[0] == 0 and rels() == before and not old.exists(), "남은 db.old를 되살린다"
-    assert not mark.exists()
-    import shutil
-    shutil.copytree(C.DB_DIR, old)      # 표지 없이 남은 지난 사본 + 일부러 지운 색인
-    shutil.rmtree(C.DB_DIR)
+    assert C.meta_path().is_relative_to(C.DB_DIR), "설정은 색인 폴더와 함께 바뀌고 함께 지워진다"
+    C.DB_DIR.rename(old)        # 바꾸는 도중에 멈췄거나, 색인을 일부러 지웠는데 지난 사본이 남은 상태
     sent.clear()
-    assert run("index.py")[0] == 0 and sent, "표지가 없으면 되살리지 않고 다시 임베딩한다"
-    shutil.rmtree(old)
+    assert run("index.py")[0] == 0 and rels() == before and not old.exists()
+    assert any("브랜드 메모" in s for s in sent), "지난 사본을 되살리지 않고 원본으로 다시 만든다"
 
 
 def test_unreadable_folder_stops_instead_of_shrinking():

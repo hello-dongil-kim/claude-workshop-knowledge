@@ -42,7 +42,7 @@ for _s in (sys.stdout, sys.stderr):
 DATA_DIR = Path.home() / ".local/share/knowledge-search"
 DB_DIR = DATA_DIR / "db"
 TABLE = "chunks"
-META = DATA_DIR / "meta.json"         # 이 색인을 만든 설정·대상 폴더
+LEGACY_META = DATA_DIR / "meta.json"  # 예전 위치. 지금은 색인 폴더 안에 둔다(meta_path)
 
 # 임베딩 공급자 (멀티 LLM) — 여기만 바꾸면 교체. 공급자 바꾸면 index.py --rebuild 필요.
 EMBED_PROVIDER = "openai"          # "openai" | "gemini"
@@ -69,7 +69,13 @@ def settings(target: Path) -> dict:
 
 
 def load_meta() -> dict:
-    return json.loads(META.read_text(encoding="utf-8")) if META.exists() else {}
+    p = meta_path() if meta_path().exists() else LEGACY_META
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+
+
+def meta_path() -> Path:
+    """이 색인을 만든 설정·대상 폴더. 색인 폴더 안에 있어, 폴더를 바꾸거나 지우면 설정도 함께 간다."""
+    return DB_DIR / "meta.json"
 
 
 def write_whole(path: Path, text: str) -> None:
@@ -81,15 +87,22 @@ def write_whole(path: Path, text: str) -> None:
         if path.exists():
             shutil.copymode(path, tmp)      # 임시 파일은 소유자 전용으로 생긴다 → 기존 파일의 권한을 잇는다
         else:
-            os.chmod(tmp, 0o644)
+            umask = os.umask(0)
+            os.umask(umask)
+            os.chmod(tmp, 0o666 & ~umask)   # 새 파일은 평소 만들 때와 같은 권한
         os.replace(tmp, path)
     except BaseException:
-        Path(tmp).unlink(missing_ok=True)   # 실패하면 임시 파일을 남기지 않는다
+        try:
+            os.unlink(tmp)                  # 실패하면 임시 파일을 남기지 않는다
+        except OSError:
+            pass                            # 정리 실패가 원래 오류를 가리지 않게 한다
         raise
 
 
 def save_meta(meta: dict) -> None:
-    write_whole(META, json.dumps(meta, ensure_ascii=False, indent=2))
+    DB_DIR.mkdir(parents=True, exist_ok=True)
+    write_whole(meta_path(), json.dumps(meta, ensure_ascii=False, indent=2))
+    LEGACY_META.unlink(missing_ok=True)
 
 
 def open_index():
