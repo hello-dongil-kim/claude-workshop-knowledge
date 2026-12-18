@@ -12,6 +12,7 @@ import json
 import os
 import re
 import sys
+import tempfile
 from pathlib import Path
 
 import frontmatter
@@ -69,8 +70,16 @@ def load_meta() -> dict:
     return json.loads(META.read_text(encoding="utf-8")) if META.exists() else {}
 
 
+def write_whole(path: Path, text: str) -> None:
+    """새 임시 파일에 다 쓴 뒤 통째로 바꾼다. 쓰다 멈춰도 기존 파일이 남고, 링크를 따라가 덮어쓰지 않는다."""
+    fd, tmp = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.replace(tmp, path)
+
+
 def save_meta(meta: dict) -> None:
-    META.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+    write_whole(META, json.dumps(meta, ensure_ascii=False, indent=2))
 
 
 def open_index():
@@ -91,7 +100,8 @@ def open_index():
 
 
 def excluded(name: str) -> bool:
-    return name.startswith(".") or name in EXCLUDE_DIRS
+    # 대소문자를 가리지 않는 파일 시스템에서 _Private 로 적어도 같은 폴더가 열린다
+    return name.startswith(".") or name.casefold() in {d.casefold() for d in EXCLUDE_DIRS}
 
 
 def md_files(target: Path) -> list[Path]:
@@ -103,11 +113,17 @@ def md_files(target: Path) -> list[Path]:
     # VAULT 자체가 숨김·제외 폴더 아래에 있는 경우까지 막는다 (전체 경로의 폴더 이름을 본다)
     if any(excluded(p) for p in target.parts[1:]):
         raise SystemExit(f"제외 폴더는 색인할 수 없습니다: {target}")
-    return sorted(
-        f for f in target.rglob("*.md")
-        if not any(excluded(p) for p in f.relative_to(target).parts)
-        and f.is_file() and f.resolve() == f        # 링크를 거치면 실제 경로가 달라진다
-    )
+    def stop(e: OSError):   # 열지 못한 폴더를 건너뛰면 빠진 색인이 멀쩡한 색인을 대신한다
+        raise SystemExit(f"폴더를 열 수 없어 멈춥니다: {e.filename} ({e.strerror})")
+
+    found = []
+    for root, dirs, names in os.walk(target, onerror=stop):     # 링크된 폴더로는 들어가지 않는다
+        dirs[:] = [d for d in dirs if not excluded(d)]
+        for name in names:
+            f = Path(root) / name
+            if name.lower().endswith(".md") and not excluded(name) and f.is_file() and f.resolve() == f:
+                found.append(f)     # 링크를 거치면 실제 경로가 달라진다
+    return sorted(found)
 
 
 def sql_str(value: str) -> str:
@@ -185,7 +201,7 @@ def _md_sections(content: str) -> list[tuple[str, str]]:
         if f and not fence:
             if not (f.group(1)[0] == "`" and "`" in ln[f.end():]):   # ```a`b 는 펜스가 아니다
                 fence = f.group(1)
-        elif f and f.group(1)[0] == fence[0] and len(f.group(1)) >= len(fence) and ln.strip() == f.group(1):
+        elif f and f.group(1)[0] == fence[0] and len(f.group(1)) >= len(fence) and ln.strip(" \t") == f.group(1):
             fence = ""          # 같은 문자, 같거나 더 긴 펜스만 블록을 닫는다
         m = None if fence else HEAD_RE.match(ln)   # 코드 블록 안의 # 은 제목이 아니다
         if m:

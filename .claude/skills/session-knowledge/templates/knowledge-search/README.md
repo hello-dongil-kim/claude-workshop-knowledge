@@ -14,7 +14,7 @@ Vault 마크다운에 대한 **벡터 RAG** 검색 엔진. `session-knowledge`�
 | `search.py` | 하이브리드 검색 (벡터+키워드 RRF · 필터 · `--rerank`) |
 | `moc.py` | 주제 지도 자동 생성 (KMeans + 선택: LLM 주제명). 전용 폴더에만 쓴다 |
 | `setup.sh` / `setup.bat` | venv 1회 셋업 (Vault 밖) |
-| `refresh.sh` | 한 방 갱신 (index → `--moc`면 주제 지도까지) |
+| `refresh.sh` | 한 방 갱신 (index → `--moc`면 주제 지도까지. 주제명은 내 컴퓨터에서 만들고 LLM으로 보내지 않는다) |
 
 ## 빠른 시작
 

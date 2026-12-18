@@ -89,6 +89,7 @@ def test_links_and_excluded_target():
     assert run("index.py", "--dry-run", "--target", VAULT / "_private")[0] != 0
     (VAULT / "_private/sub").mkdir(exist_ok=True)
     assert run("index.py", "--dry-run", "--target", VAULT / "_private/sub")[0] == 1
+    assert C.excluded("_Private") and C.excluded("_MOC"), "대소문자만 바꾼 이름도 제외한다"
     outside = note("_private/notes/x.md", "Vault 밖 제외 폴더의 비밀").parent
     assert run("index.py", "--dry-run", "--target", outside)[0] != 0, "VAULT 밖은 대상이 아니다"
     hidden = note(".trash/notes/y.md", "숨김 폴더 아래의 노트").parent
@@ -181,13 +182,34 @@ def test_rebuild_failure_keeps_old_index():
         C.read_doc = read_doc
     assert rels() == before and C.load_meta() == meta, "읽지 못한 노트가 있으면 바꾸지 않는다"
     assert run("index.py", "--rebuild")[0] == 0 and rels() == before
-    assert not C.DB_DIR.with_name("db.old").exists() and not C.DB_DIR.with_name("db.new").exists()
+    old, new = C.DB_DIR.with_name("db.old"), C.DB_DIR.with_name("db.new")
+    assert not old.exists() and not new.exists()
+    C.DB_DIR.rename(old)        # 바꾸는 도중에 멈춘 상태: 기존 색인이 db.old에만 있다
+    C.DB_DIR.mkdir()            # 그 사이 검색을 돌리면 빈 폴더가 생긴다
+    assert run("index.py")[0] == 0 and rels() == before and not old.exists(), "남은 db.old를 되살린다"
+
+
+def test_unreadable_folder_stops_instead_of_shrinking():
+    if os.name == "nt" or os.geteuid() == 0:
+        return
+    locked = note("vault/locked/z.md", "잠긴 폴더의 노트").parent
+    before = rels()
+    locked.chmod(0)
+    try:
+        assert run("index.py", "--rebuild")[0] != 0, "열지 못한 폴더가 있으면 멈춘다"
+    finally:
+        locked.chmod(0o755)
+        (locked / "z.md").unlink()
+        locked.rmdir()
+    assert rels() == before
 
 
 def test_fence_longer_than_inner():
     body = "# 밖\n\n````md\n```\n# 안\n```\n````\n\n## 다음\n본문"
     heads = [h for h, _ in C._md_sections(body)]
     assert heads == ["밖", "밖 > 다음"], heads
+    nbsp = "# A\n```\n```\u00a0\n# 아직 코드\n```\n## B\n본문"      # 닫는 줄 뒤에는 공백과 탭만 온다
+    assert [h for h, _ in C._md_sections(nbsp)] == ["A", "A > B"]
     indented = "# A\n\n    ```\n    코드 블록 안의 백틱 줄\n\n## B\n본문"
     assert [h for h, _ in C._md_sections(indented)] == ["A", "A > B"]
 
@@ -201,6 +223,11 @@ def test_moc_rewrites_only_its_own_files():
     before = mine.read_text(encoding="utf-8")
     assert run("moc.py", "--out", mine.parent)[0] == 2
     assert mine.read_text(encoding="utf-8") == before
+    caps = TMP / "caps/_INDEX.MD"           # 대소문자를 가리지 않는 파일 시스템에서는 _index.md와 같은 파일이다
+    caps.parent.mkdir()
+    caps.write_text("손으로 만든 지도\n", encoding="utf-8")
+    assert run("moc.py", "--out", caps.parent, "--k", 2)[0] == 2 and len(list(caps.parent.iterdir())) == 1
+    assert caps.read_text(encoding="utf-8") == "손으로 만든 지도\n", "직접 만든 파일은 덮어쓰지 않는다"
     run("index.py")
     assert rels() == {"a.md", "b.md"}, "지도는 색인하지 않는다"
 

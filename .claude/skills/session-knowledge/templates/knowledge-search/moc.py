@@ -108,7 +108,7 @@ def main() -> int:
 
     out = Path(args.out).expanduser()
     out.mkdir(parents=True, exist_ok=True)
-    old = list(out.glob("*.md"))
+    old = [p for p in out.iterdir() if p.suffix.lower() == ".md"]     # _index.MD 도 본다
     if not all(is_mine(p) for p in old):
         print(f"{out}에 직접 만든 파일이 있습니다. 빈 폴더나 전용 폴더를 --out으로 지정하세요.")
         return 2
@@ -142,11 +142,9 @@ def main() -> int:
 
     for fname, text in pages.items():
         dst = out / fname
-        if dst.is_symlink():    # 링크를 따라가 다른 파일을 덮어쓰지 않는다
-            dst.unlink()
-        dst.write_text(text, encoding="utf-8")
+        C.write_whole(dst, text)
     for p in old:       # 주제명이 바뀌면 파일명도 바뀐다 → 새 파일을 다 쓴 뒤에 남은 지난 생성물을 치운다
-        if p.exists() and not any(p.samefile(out / n) for n in pages):
+        if p.is_symlink() or (p.exists() and not any(p.samefile(out / n) for n in pages)):
             p.unlink()
     print(f"wrote {len(named)} MOCs + _index.md to {out}")
     return 0

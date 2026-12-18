@@ -60,6 +60,13 @@ def _main() -> int:
         print(f"대상 {len(files)}개, 본문 약 {tokens:,}토큰. 이 본문이 임베딩 공급자에게 전송됩니다.")
         return 0
 
+    old = C.DB_DIR.with_name("db.old")
+    if old.exists() and not (C.DB_DIR.exists() and any(C.DB_DIR.iterdir())):
+        if C.DB_DIR.exists():       # 그 사이 검색이 만든 빈 폴더
+            C.DB_DIR.rmdir()
+        old.rename(C.DB_DIR)        # 지난 재구축이 바꾸는 도중에 멈췄다 → 기존 색인을 되살린다
+        print("지난 재구축이 중간에 멈춰 기존 색인을 되살렸습니다.", file=sys.stderr)
+
     if not args.rebuild and C.TABLE in C.db().list_tables().tables and meta != now:
         print(f"기존 색인과 설정이 다릅니다.\n  기존: {meta}\n  지금: {now}\n"
               "바꾸려면 --rebuild 를 붙이세요(전체를 다시 임베딩합니다).", file=sys.stderr)
@@ -70,7 +77,8 @@ def _main() -> int:
     live = C.DB_DIR
     if args.rebuild:        # 새 폴더에 끝까지 만든 뒤 바꾼다. 중간에 실패하면 기존 색인이 그대로 남는다
         C.DB_DIR = live.with_name("db.new")
-        shutil.rmtree(C.DB_DIR, ignore_errors=True)
+        if C.DB_DIR.exists():       # 지난 시도의 찌꺼기를 못 지우면 멈춘다 (섞어 쓰지 않는다)
+            shutil.rmtree(C.DB_DIR)
         print("rebuilding into a new index")
     tbl = C.open_table()
     if not args.rebuild:
@@ -134,9 +142,9 @@ def _main() -> int:
             print("읽지 못한 노트가 있어 기존 색인을 그대로 둡니다. 고친 뒤 다시 --rebuild 하세요.", file=sys.stderr)
             return 1
         del tbl
-        old, old_meta = live.with_name("db.old"), C.load_meta()
-        shutil.rmtree(old, ignore_errors=True)
+        old_meta = C.load_meta()
         if live.exists():
+            shutil.rmtree(old, ignore_errors=True)
             live.rename(old)
         try:
             C.DB_DIR.rename(live)
