@@ -65,7 +65,7 @@
 
 **Step 2: 검색 스킬 설치**
 - "`<워크샵 폴더>/.claude/skills/session-knowledge/templates/vault-search-skill/SKILL.md`를 이 Vault의 `.claude/skills/knowledge-find/SKILL.md`로 복사하고, '설정' 부분을 승인한 폴더와 내 구조에 맞게 채워줘." (`<워크샵 폴더>`는 이 레포를 둔 전체 경로)
-- 모든 프로젝트에서 쓰려면 대상을 `~/.claude/skills/knowledge-find/`로 바꾼다.
+- `~/.claude/skills/`(모든 프로젝트 공용)에는 두지 않는다. 다른 일을 하는 대화에서도 이 스킬이 켜져 개인 노트를 읽고 인용할 수 있다.
 
 **Step 3: 스킬로 호출**
 - Vault 창에서 **새 대화**를 열고 `/knowledge-find ○○`로 불러 결과 확인. Vault에만 설치했다면 워크샵 창에서는 이 스킬이 보이지 않는다.

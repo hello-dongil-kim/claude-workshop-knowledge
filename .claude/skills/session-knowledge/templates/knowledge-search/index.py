@@ -1,7 +1,7 @@
 """증분 인덱서.
 
     python index.py                 # VAULT(common.py) 인덱싱
-    python index.py --target DIR    # 다른 폴더(재귀 *.md)
+    python index.py --target DIR    # VAULT 안의 하위 폴더만(재귀 *.md)
     python index.py --dry-run       # 대상 파일 목록·토큰 수만 출력 (API 호출 없음)
     python index.py --rebuild       # 전체 재구축 (대상 폴더·모델을 바꿨을 때)
 
@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import argparse
+import shutil
 import sys
 from pathlib import Path
 
@@ -26,6 +27,14 @@ def existing_hashes(tbl) -> dict[str, str]:
 
 
 def main() -> int:
+    live = C.DB_DIR
+    try:
+        return _main()
+    finally:
+        C.DB_DIR = live     # 재구축이 중간에 멈춰도 설정을 되돌린다
+
+
+def _main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--target", default=str(C.DEFAULT_TARGET))
     ap.add_argument("--rebuild", action="store_true")
@@ -58,11 +67,14 @@ def main() -> int:
     if files:
         C.embed(["연결 확인"])  # 키·네트워크 문제를 기존 색인을 지우기 전에 드러낸다
 
-    tbl = C.open_table(overwrite=True) if args.rebuild else C.open_table()
-    if args.rebuild:
-        print("rebuilt table (overwrite)")
-
-    C.save_meta(now)
+    live = C.DB_DIR
+    if args.rebuild:        # 새 폴더에 끝까지 만든 뒤 바꾼다. 중간에 실패하면 기존 색인이 그대로 남는다
+        C.DB_DIR = live.with_name("db.new")
+        shutil.rmtree(C.DB_DIR, ignore_errors=True)
+        print("rebuilding into a new index")
+    tbl = C.open_table()
+    if not args.rebuild:
+        C.save_meta(now)
     have = existing_hashes(tbl)
     print(f"scanning {len(files)} md files under {target.name}/")
 
@@ -94,7 +106,7 @@ def main() -> int:
         if len(vecs) != len(pieces):
             raise SystemExit(f"임베딩 개수가 맞지 않습니다: {f.name}")
 
-        tbl.delete(f"doc_id = '{did}'")
+        tbl.delete(f"doc_id = '{did}'")     # 넣다가 실패해도 다음 실행이 이 문서를 다시 넣는다
         rel = str(f.relative_to(target))
         tbl.add([{
             "doc_id": did, "path": str(f), "rel": rel, "title": doc["title"],
@@ -116,6 +128,26 @@ def main() -> int:
     print(f"done. added/updated={added}, skipped={skipped}, chunks={chunks_total}, "
           f"pruned={len(stale)}, failed={failed}")
     print(f"table rows now: {tbl.count_rows()}")
+    if args.rebuild:
+        if failed:      # 읽지 못한 노트가 있으면 기존 색인을 바꾸지 않는다
+            shutil.rmtree(C.DB_DIR, ignore_errors=True)
+            print("읽지 못한 노트가 있어 기존 색인을 그대로 둡니다. 고친 뒤 다시 --rebuild 하세요.", file=sys.stderr)
+            return 1
+        del tbl
+        old, old_meta = live.with_name("db.old"), C.load_meta()
+        shutil.rmtree(old, ignore_errors=True)
+        if live.exists():
+            live.rename(old)
+        try:
+            C.DB_DIR.rename(live)
+            C.save_meta(now)
+        except BaseException:   # 바꾸다 실패하면 기존 색인과 설정으로 되돌린다
+            if old.exists():
+                shutil.rmtree(live, ignore_errors=True)
+                old.rename(live)
+                C.save_meta(old_meta)
+            raise
+        shutil.rmtree(old, ignore_errors=True)
     return 1 if failed else 0
 
 

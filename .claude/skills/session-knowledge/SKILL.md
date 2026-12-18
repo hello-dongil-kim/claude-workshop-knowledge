@@ -80,7 +80,7 @@ description: |
 ### 심화(B8) 전용 안전 규칙
 - B8만 API 키·파이썬·venv 등장. **OS 확인**(mac/linux=`setup.sh`, Windows=`setup.bat`).
 - 색인하면 노트 본문이 임베딩 공급자에게 **전송**되고 **비용**이 든다. `index.py --dry-run`의 파일 목록·토큰 수를 보여 주고 **학습자의 승인을 받은 뒤에만** 색인한다. 작은 폴더로 먼저.
-- 키 값은 대화에 붙여 넣게 하지 않는다. 학습자가 터미널에서 숨김 입력으로 넣고, Claude는 설정 여부만 확인한다. venv·DB는 Vault 밖. 막히면 `templates/safety-cost-checklist.md`.
+- 키 값은 대화에 붙여 넣게 하지 않는다. 학습자가 터미널에서 숨김 입력으로 넣는다. 이미 열린 대화는 그 키를 모르므로, 키가 필요한 명령은 Claude가 명령문을 만들어 주고 학습자가 그 터미널에 붙여 넣는다(지휘자 톤의 예외). venv·DB는 Vault 밖. 막히면 `templates/safety-cost-checklist.md`.
 
 ### Phase A 종료 시 필수 문구
 ```

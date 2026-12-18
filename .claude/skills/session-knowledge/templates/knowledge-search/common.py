@@ -54,7 +54,7 @@ EMBED_BATCH = 100
 
 _enc = tiktoken.get_encoding("cl100k_base")
 HEAD_RE = re.compile(r"^(#{1,6})\s+(.*)$")
-FENCE_RE = re.compile(r"^\s*(```|~~~)")
+FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")   # 네 칸 넘게 들여쓴 줄은 펜스가 아니다
 
 
 def settings(target: Path) -> dict:
@@ -97,8 +97,11 @@ def excluded(name: str) -> bool:
 def md_files(target: Path) -> list[Path]:
     """색인 대상 .md. 숨김·제외 폴더와 심볼릭 링크는 뺀다. target은 resolve()한 경로."""
     vault = VAULT.resolve()
-    parts = target.relative_to(vault).parts if target.is_relative_to(vault) else ()
-    if any(excluded(p) for p in (*parts, target.name)):
+    if not target.is_relative_to(vault):
+        raise SystemExit(f"색인 대상이 VAULT 밖입니다: {target}\n"
+                         "다른 폴더를 색인하려면 KS_VAULT를 그 폴더로 지정하세요.")
+    # VAULT 자체가 숨김·제외 폴더 아래에 있는 경우까지 막는다 (전체 경로의 폴더 이름을 본다)
+    if any(excluded(p) for p in target.parts[1:]):
         raise SystemExit(f"제외 폴더는 색인할 수 없습니다: {target}")
     return sorted(
         f for f in target.rglob("*.md")
@@ -176,11 +179,15 @@ def read_doc(p: Path) -> dict:
 
 
 def _md_sections(content: str) -> list[tuple[str, str]]:
-    out, buf, stack, cur, fenced = [], [], [], "", False
+    out, buf, stack, cur, fence = [], [], [], "", ""
     for ln in content.split("\n"):
-        if FENCE_RE.match(ln):
-            fenced = not fenced
-        m = None if fenced else HEAD_RE.match(ln)   # 코드 블록 안의 # 은 제목이 아니다
+        f = FENCE_RE.match(ln)
+        if f and not fence:
+            if not (f.group(1)[0] == "`" and "`" in ln[f.end():]):   # ```a`b 는 펜스가 아니다
+                fence = f.group(1)
+        elif f and f.group(1)[0] == fence[0] and len(f.group(1)) >= len(fence) and ln.strip() == f.group(1):
+            fence = ""          # 같은 문자, 같거나 더 긴 펜스만 블록을 닫는다
+        m = None if fence else HEAD_RE.match(ln)   # 코드 블록 안의 # 은 제목이 아니다
         if m:
             if "\n".join(buf).strip():
                 out.append((cur, "\n".join(buf).strip()))

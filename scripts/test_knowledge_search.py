@@ -89,6 +89,16 @@ def test_links_and_excluded_target():
     assert run("index.py", "--dry-run", "--target", VAULT / "_private")[0] != 0
     (VAULT / "_private/sub").mkdir(exist_ok=True)
     assert run("index.py", "--dry-run", "--target", VAULT / "_private/sub")[0] == 1
+    outside = note("_private/notes/x.md", "Vault 밖 제외 폴더의 비밀").parent
+    assert run("index.py", "--dry-run", "--target", outside)[0] != 0, "VAULT 밖은 대상이 아니다"
+    hidden = note(".trash/notes/y.md", "숨김 폴더 아래의 노트").parent
+    vault = C.VAULT
+    try:
+        for root in (outside, hidden):      # KS_VAULT를 제외·숨김 폴더 아래로 잡은 경우
+            C.VAULT = root
+            assert run("index.py", "--dry-run", "--target", root)[0] != 0, root
+    finally:
+        C.VAULT = vault
     if (VAULT / "inner.md").is_symlink():
         assert not {"link.md", "inner.md", "linkdir/x.md"} & rels()
 
@@ -104,7 +114,7 @@ def test_filters():
 
 
 def test_other_target_or_model_needs_rebuild():
-    assert run("index.py", "--target", TMP / "vault-old")[0] == 2
+    assert run("index.py", "--target", TMP / "vault-old")[0] != 0, "VAULT 밖은 대상이 아니다"
     model, C.EMBED_MODEL = C.EMBED_MODEL, "other-model"
     try:
         assert run("index.py")[0] == 2
@@ -143,6 +153,43 @@ def test_prune_and_read_failure():
     (VAULT / "sub/a.md").unlink()
     assert run("index.py")[0] == 0
     assert rels() == {"a.md", "b.md"}
+
+
+def test_rebuild_failure_keeps_old_index():
+    before, meta, embed = rels(), C.load_meta(), C.embed
+
+    def broken(texts):
+        if texts == ["연결 확인"]:
+            return embed(texts)
+        raise RuntimeError("임베딩 실패")
+
+    C.embed = broken
+    try:
+        try:
+            code = run("index.py", "--rebuild")[0]
+        except RuntimeError:
+            code = 1
+    finally:
+        C.embed = embed
+    assert code != 0
+    assert rels() == before and C.load_meta() == meta, "재구축이 실패하면 기존 색인이 남아야 한다"
+    read_doc = C.read_doc
+    C.read_doc = lambda p: (_ for _ in ()).throw(OSError("일시 오류")) if p.name == "b.md" else read_doc(p)
+    try:
+        assert run("index.py", "--rebuild")[0] == 1
+    finally:
+        C.read_doc = read_doc
+    assert rels() == before and C.load_meta() == meta, "읽지 못한 노트가 있으면 바꾸지 않는다"
+    assert run("index.py", "--rebuild")[0] == 0 and rels() == before
+    assert not C.DB_DIR.with_name("db.old").exists() and not C.DB_DIR.with_name("db.new").exists()
+
+
+def test_fence_longer_than_inner():
+    body = "# 밖\n\n````md\n```\n# 안\n```\n````\n\n## 다음\n본문"
+    heads = [h for h, _ in C._md_sections(body)]
+    assert heads == ["밖", "밖 > 다음"], heads
+    indented = "# A\n\n    ```\n    코드 블록 안의 백틱 줄\n\n## B\n본문"
+    assert [h for h, _ in C._md_sections(indented)] == ["A", "A > B"]
 
 
 def test_moc_rewrites_only_its_own_files():

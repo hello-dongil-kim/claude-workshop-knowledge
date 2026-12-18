@@ -140,10 +140,14 @@ def main() -> int:
 
     pages["_index.md"] = "\n".join(idx) + "\n"
 
-    for p in old:       # 주제명이 바뀌면 파일명도 바뀐다 → 새 내용이 다 준비된 뒤 지난 생성물을 치운다
-        p.unlink()
     for fname, text in pages.items():
-        (out / fname).write_text(text, encoding="utf-8")
+        dst = out / fname
+        if dst.is_symlink():    # 링크를 따라가 다른 파일을 덮어쓰지 않는다
+            dst.unlink()
+        dst.write_text(text, encoding="utf-8")
+    for p in old:       # 주제명이 바뀌면 파일명도 바뀐다 → 새 파일을 다 쓴 뒤에 남은 지난 생성물을 치운다
+        if p.exists() and not any(p.samefile(out / n) for n in pages):
+            p.unlink()
     print(f"wrote {len(named)} MOCs + _index.md to {out}")
     return 0
 

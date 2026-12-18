@@ -16,7 +16,8 @@ session-obsidian에서 만든 Vault `CLAUDE.md`에 아래를 덧붙인다. Claud
 - 위 절차는 `knowledge-find` 스킬로 굳혀둠 — `/knowledge-find 질문`으로 호출.
 - 자료가 많이 쌓이면 `index.md`·`_moc/`를 갱신한다(검색 자체는 색인이 없어 항상 최신).
 - (심화·선택) 노트가 수천+이고 매번 빠른 시맨틱 검색이 필요하면 벡터 RAG 사용:
-  `"$HOME/.local/share/knowledge-search/.venv/bin/python" <코드경로>/search.py "질문" --rerank`
+  `"$HOME/.local/share/knowledge-search/.venv/bin/python" <코드경로>/search.py "질문"`
+  (`--rerank`는 질문과 후보의 제목·본문 일부를 OpenAI에 따로 보낸다. 그 전송까지 승인했을 때만 붙인다)
 
 원본 마크다운이 진실의 원천. 벡터 색인(쓸 경우)은 `index.py --rebuild`로 재생성 가능한 캐시.
 ```

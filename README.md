@@ -26,7 +26,7 @@
 | ---- | ---- |
 | [Lv.1 — 앱 기초](https://github.com/hello-dongil-kim/claude-workshop-lv1) | Claude와 대화·문서 작업 기본 |
 | [Lv.2 — Claude Code](https://github.com/hello-dongil-kim/claude-workshop-lv2) | **Claude Code 유창성** — "Claude에게 시키는" 감각 |
-| [Obsidian — 두 번째 뇌 I](https://github.com/hello-dongil-kim/claude-workshop-obsidian) | 운영 중인 Vault + **B7 "Claude가 스킬 스캐폴딩" 경험** |
+| [Obsidian — 두 번째 뇌 I](https://github.com/hello-dongil-kim/claude-workshop-obsidian) | 운영 중인 Vault + **B7 "Claude가 스킬 스캐폴딩" 경험**(또는 Lv.2 S2) |
 
 > "처음 코딩"이 아닙니다. obsidian B7에서 한 일(Claude로 스킬 만들기)을, 이번엔 검색으로 한 번 더.
 
