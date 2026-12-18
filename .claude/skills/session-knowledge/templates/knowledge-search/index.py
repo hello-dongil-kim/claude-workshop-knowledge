@@ -64,16 +64,17 @@ def _main() -> int:
     # 되살리지 않고 지운다: 일부러 지운 색인이 지난 사본에서 돌아오면 안 된다. 색인은 원본으로 다시 만들 수 있다.
     old = C.DB_DIR.with_name("db.old")
     if old.exists():
+        if not args.rebuild and C.TABLE not in C.db().list_tables().tables:
+            # 전에 색인한 대상(하위 폴더일 수 있다)을 알 수 없다. 기본 대상으로 조용히 넓혀 보내지 않는다.
+            # 사본은 여기서 지우지 않는다: 지우면 다음 평소 갱신이 처음 설치처럼 전체를 보낸다
+            print("지난 재구축이 중간에 멈춰 색인이 없습니다. --dry-run 으로 전송될 목록을 확인한 뒤, "
+                  f"같은 대상에 --rebuild 를 붙여 다시 만드세요.\n지난 사본({old})은 재구축이 끝나면 지워집니다.",
+                  file=sys.stderr)
+            return 2
         try:
             shutil.rmtree(old)
         except OSError as e:
             print(f"지난 재구축이 남긴 사본을 지우지 못했습니다: {old} ({e})\n직접 지운 뒤 다시 실행하세요.", file=sys.stderr)
-            return 2
-        print("지난 재구축이 중간에 멈춰 남은 사본을 지웠습니다.", file=sys.stderr)
-        if not args.rebuild and C.TABLE not in C.db().list_tables().tables:
-            # 전에 색인한 대상(하위 폴더일 수 있다)을 알 수 없다. 기본 대상으로 조용히 넓혀 보내지 않는다
-            print("색인이 없습니다. --dry-run 으로 전송될 목록을 확인한 뒤, 같은 대상에 --rebuild 를 붙여 다시 만드세요.",
-                  file=sys.stderr)
             return 2
 
     if not args.rebuild and C.TABLE in C.db().list_tables().tables and meta != now:
@@ -161,9 +162,9 @@ def _main() -> int:
             if old.exists():
                 old.rename(live)
             raise
-        C.LEGACY_META.unlink(missing_ok=True)
         if old.exists():
             shutil.rmtree(old)      # 못 지우면 오류로 알린다. 지난 색인이 디스크에 남기 때문이다
+        C.LEGACY_META.unlink(missing_ok=True)   # 사본 정리가 먼저다. 이 줄이 실패해도 지난 본문이 남지 않게
     return 1 if failed else 0
 
 

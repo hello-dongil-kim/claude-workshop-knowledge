@@ -187,8 +187,9 @@ def test_rebuild_failure_keeps_old_index():
     assert C.meta_path().is_relative_to(C.DB_DIR), "설정은 색인 폴더와 함께 바뀌고 함께 지워진다"
     C.DB_DIR.rename(old)        # 바꾸는 도중에 멈췄거나, 색인을 일부러 지웠는데 지난 사본이 남은 상태
     sent.clear()
-    assert run("index.py")[0] == 2 and not old.exists() and not sent, "색인이 없어졌으면 평소 갱신은 보내지 않고 멈춘다"
-    assert run("index.py", "--rebuild")[0] == 0 and rels() == before
+    for _ in range(2):          # 몇 번을 돌려도 멈춘다 (한 번 멈추고 다음에 전체를 보내면 안 된다)
+        assert run("index.py")[0] == 2 and not sent, "색인이 없어졌으면 평소 갱신은 보내지 않고 멈춘다"
+    assert run("index.py", "--rebuild")[0] == 0 and rels() == before and not old.exists()
     assert any("브랜드 메모" in s for s in sent), "지난 사본을 되살리지 않고 원본으로 다시 만든다"
     C.LEGACY_META.write_text("{}", encoding="utf-8")     # 예전 위치의 설정은 새 색인이 자리 잡은 뒤에만 지운다
     assert run("index.py")[0] == 0 and not C.LEGACY_META.exists()
