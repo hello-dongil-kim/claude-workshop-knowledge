@@ -11,6 +11,8 @@ import hashlib
 import json
 import os
 import re
+import fnmatch
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -73,9 +75,17 @@ def load_meta() -> dict:
 def write_whole(path: Path, text: str) -> None:
     """새 임시 파일에 다 쓴 뒤 통째로 바꾼다. 쓰다 멈춰도 기존 파일이 남고, 링크를 따라가 덮어쓰지 않는다."""
     fd, tmp = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write(text)
-    os.replace(tmp, path)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        if path.exists():
+            shutil.copymode(path, tmp)      # 임시 파일은 소유자 전용으로 생긴다 → 기존 파일의 권한을 잇는다
+        else:
+            os.chmod(tmp, 0o644)
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)   # 실패하면 임시 파일을 남기지 않는다
+        raise
 
 
 def save_meta(meta: dict) -> None:
@@ -121,7 +131,7 @@ def md_files(target: Path) -> list[Path]:
         dirs[:] = [d for d in dirs if not excluded(d)]
         for name in names:
             f = Path(root) / name
-            if name.lower().endswith(".md") and not excluded(name) and f.is_file() and f.resolve() == f:
+            if fnmatch.fnmatch(name, "*.md") and not excluded(name) and f.is_file() and f.resolve() == f:
                 found.append(f)     # 링크를 거치면 실제 경로가 달라진다
     return sorted(found)
 

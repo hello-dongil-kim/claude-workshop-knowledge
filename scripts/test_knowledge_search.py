@@ -184,9 +184,18 @@ def test_rebuild_failure_keeps_old_index():
     assert run("index.py", "--rebuild")[0] == 0 and rels() == before
     old, new = C.DB_DIR.with_name("db.old"), C.DB_DIR.with_name("db.new")
     assert not old.exists() and not new.exists()
-    C.DB_DIR.rename(old)        # 바꾸는 도중에 멈춘 상태: 기존 색인이 db.old에만 있다
+    mark = C.DB_DIR.with_name("db.swapping")
+    C.DB_DIR.rename(old)        # 바꾸는 도중에 멈춘 상태: 기존 색인이 db.old에만 있고 표지가 남아 있다
     C.DB_DIR.mkdir()            # 그 사이 검색을 돌리면 빈 폴더가 생긴다
+    mark.touch()
     assert run("index.py")[0] == 0 and rels() == before and not old.exists(), "남은 db.old를 되살린다"
+    assert not mark.exists()
+    import shutil
+    shutil.copytree(C.DB_DIR, old)      # 표지 없이 남은 지난 사본 + 일부러 지운 색인
+    shutil.rmtree(C.DB_DIR)
+    sent.clear()
+    assert run("index.py")[0] == 0 and sent, "표지가 없으면 되살리지 않고 다시 임베딩한다"
+    shutil.rmtree(old)
 
 
 def test_unreadable_folder_stops_instead_of_shrinking():

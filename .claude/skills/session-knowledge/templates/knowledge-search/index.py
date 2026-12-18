@@ -60,12 +60,16 @@ def _main() -> int:
         print(f"대상 {len(files)}개, 본문 약 {tokens:,}토큰. 이 본문이 임베딩 공급자에게 전송됩니다.")
         return 0
 
-    old = C.DB_DIR.with_name("db.old")
-    if old.exists() and not (C.DB_DIR.exists() and any(C.DB_DIR.iterdir())):
-        if C.DB_DIR.exists():       # 그 사이 검색이 만든 빈 폴더
-            C.DB_DIR.rmdir()
-        old.rename(C.DB_DIR)        # 지난 재구축이 바꾸는 도중에 멈췄다 → 기존 색인을 되살린다
-        print("지난 재구축이 중간에 멈춰 기존 색인을 되살렸습니다.", file=sys.stderr)
+    # 표지 파일은 색인을 바꾸는 동안에만 있다. 표지가 없으면 db.old는 되살리지 않는다
+    # (일부러 지운 색인이 지난 사본에서 돌아오면 안 된다)
+    old, swapping = C.DB_DIR.with_name("db.old"), C.DB_DIR.with_name("db.swapping")
+    if swapping.exists():
+        if old.exists() and not (C.DB_DIR.exists() and any(C.DB_DIR.iterdir())):
+            if C.DB_DIR.exists():       # 그 사이 검색이 만든 빈 폴더
+                C.DB_DIR.rmdir()
+            old.rename(C.DB_DIR)
+            print("지난 재구축이 중간에 멈춰 기존 색인을 되살렸습니다.", file=sys.stderr)
+        swapping.unlink()
 
     if not args.rebuild and C.TABLE in C.db().list_tables().tables and meta != now:
         print(f"기존 색인과 설정이 다릅니다.\n  기존: {meta}\n  지금: {now}\n"
@@ -143,8 +147,10 @@ def _main() -> int:
             return 1
         del tbl
         old_meta = C.load_meta()
+        if old.exists():
+            shutil.rmtree(old)      # 지난 사본을 못 지우면 멈춘다 (남겨 두지 않는다)
+        swapping.touch()
         if live.exists():
-            shutil.rmtree(old, ignore_errors=True)
             live.rename(old)
         try:
             C.DB_DIR.rename(live)
@@ -154,8 +160,11 @@ def _main() -> int:
                 shutil.rmtree(live, ignore_errors=True)
                 old.rename(live)
                 C.save_meta(old_meta)
+            swapping.unlink(missing_ok=True)
             raise
-        shutil.rmtree(old, ignore_errors=True)
+        swapping.unlink(missing_ok=True)
+        if old.exists():
+            shutil.rmtree(old)      # 못 지우면 오류로 알린다. 지난 색인이 디스크에 남기 때문이다
     return 1 if failed else 0
 
 
