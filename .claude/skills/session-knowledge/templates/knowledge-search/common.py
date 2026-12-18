@@ -102,7 +102,6 @@ def write_whole(path: Path, text: str) -> None:
 def save_meta(meta: dict) -> None:
     DB_DIR.mkdir(parents=True, exist_ok=True)
     write_whole(meta_path(), json.dumps(meta, ensure_ascii=False, indent=2))
-    LEGACY_META.unlink(missing_ok=True)
 
 
 def open_index():
