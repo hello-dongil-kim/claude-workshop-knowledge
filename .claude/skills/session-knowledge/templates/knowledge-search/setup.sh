@@ -11,7 +11,7 @@ if ! command -v uv >/dev/null 2>&1; then
   exit 1
 fi
 
-uv venv --python 3.13 "$VENV"
+uv venv --python 3.13 --allow-existing "$VENV"   # 다시 돌려도 멈추지 않는다
 uv pip install --python "$VENV/bin/python" \
   lancedb==0.42.1 openai==3.72.0 google-genai==3.11.1 tiktoken==0.14.0 python-frontmatter pyarrow==26.0.1 scikit-learn==1.10.0
 

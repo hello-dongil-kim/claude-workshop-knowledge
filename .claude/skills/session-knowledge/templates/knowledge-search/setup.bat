@@ -1,6 +1,6 @@
 @echo off
 chcp 65001 >nul
-REM knowledge-search 1회 셋업 (Windows). venv DB는 Vault 밖(%LOCALAPPDATA%)에 둔다.
+REM knowledge-search 1회 셋업 (Windows). venv와 DB는 Vault 밖(%USERPROFILE%\.local\share)에 둔다.
 setlocal
 
 REM common.py의 DATA_DIR(~/.local/share/knowledge-search)와 동일 경로 사용
@@ -14,7 +14,8 @@ if errorlevel 1 (
   exit /b 1
 )
 
-uv venv --python 3.13 "%VENV%" || exit /b 1
+REM --allow-existing: 다시 돌려도 멈추지 않는다
+uv venv --python 3.13 --allow-existing "%VENV%" || exit /b 1
 uv pip install --python "%VENV%\Scripts\python.exe" lancedb==0.42.1 openai==3.72.0 google-genai==3.11.1 tiktoken==0.14.0 python-frontmatter pyarrow==26.0.1 scikit-learn==1.10.0 || exit /b 1
 
 echo ok. venv: %VENV%

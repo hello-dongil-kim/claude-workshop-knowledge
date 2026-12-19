@@ -301,6 +301,17 @@ def test_refresh_rejects_unknown_option():
         assert r.returncode == (2 if args else 3) and "완료" not in r.stdout, r.stdout
 
 
+def test_rebuild_refuses_index_without_settings():
+    assert run("index.py", "--rebuild")[0] == 0
+    before, meta = rels(), C.meta_path().read_text(encoding="utf-8")
+    C.meta_path().unlink()      # 다른 도구가 같은 폴더에 만든 색인에는 설정 기록이 없다
+    sent.clear()
+    try:
+        assert run("index.py", "--rebuild")[0] == 2 and not sent and rels() == before, "남의 색인을 지우지 않는다"
+    finally:
+        C.meta_path().write_text(meta, encoding="utf-8")
+
+
 note("vault/a.md", "# 전략\n브랜드 메모", title="It's [브랜드]", date="2026-01-02", tags=["브랜드"])
 note("vault/b.md", "김치찌개", title="요리", created="2025-05-01", tags=["브랜드전략", "it's"])
 note("vault/sub/a.md", "같은 이름")

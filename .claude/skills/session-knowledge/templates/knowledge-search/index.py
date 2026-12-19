@@ -89,6 +89,11 @@ def _main() -> int:
             print(f"지난 재구축이 남긴 사본을 지우지 못했습니다: {old} ({e})\n직접 지운 뒤 다시 실행하세요.", file=sys.stderr)
             return 2
 
+    if args.rebuild and has_table and not meta:     # 이 도구가 만든 색인에는 설정 기록(meta.json)이 있다
+        print(f"이 폴더의 색인에는 설정 기록이 없어 이 도구가 만든 것인지 알 수 없습니다: {C.DB_DIR}\n"
+              "--rebuild 는 기존 색인을 지웁니다. 다른 도구의 색인이면 그대로 두고 이 도구는 쓰지 마세요. "
+              "지워도 되는 색인이면 이 폴더를 직접 지운 뒤 다시 실행하세요.", file=sys.stderr)
+        return 2
     if not args.rebuild and (has_table or meta) and meta != now:    # 표만 사라지고 설정이 남은 경우도 넓히지 않는다
         print(f"기존 색인과 설정이 다릅니다.\n  기존: {meta}\n  지금: {now}\n"
               "바꾸려면 --rebuild 를 붙이세요(전체를 다시 임베딩합니다).", file=sys.stderr)

@@ -14,7 +14,7 @@ Vault 마크다운에 대한 **벡터 RAG** 검색 엔진. `session-knowledge`�
 | `search.py` | 하이브리드 검색 (벡터+키워드 RRF · 필터 · `--rerank`) |
 | `moc.py` | 주제 지도 자동 생성 (KMeans + 선택: LLM 주제명). 전용 폴더에만 쓴다 |
 | `setup.sh` / `setup.bat` | venv 1회 셋업 (Vault 밖) |
-| `refresh.sh` | 한 방 갱신 (index → `--moc`면 주제 지도까지. 주제명은 내 컴퓨터에서 만들고 LLM으로 보내지 않는다) |
+| `refresh.sh` | 한 방 갱신 (index → `--moc`면 주제 지도까지. 주제명은 내 컴퓨터에서 만들고 LLM으로 보내지 않는다). macOS·Linux 전용이다. Windows는 `index.py`와 `moc.py`를 차례로 실행한다 |
 
 ## 빠른 시작
 
@@ -63,4 +63,5 @@ Gemini로 임베딩하려면 `common.py`의 `EMBED_PROVIDER`를 `"gemini"`로 �
 - **제외:** 점(`.`)으로 시작하는 폴더는 항상, 그 밖에는 `common.py`의 `EXCLUDE_DIRS`(`_private`·`processed`·`_moc`·`_moc_vector`). 심볼릭 링크는 따라가지 않는다. 제외 폴더 자체를 대상으로 지정하면 멈춘다. 제외한 노트는 다음 색인 때 검색에서 빠진다
 - **지원 공급자:** `openai`·`gemini`. 로컬 모델은 `embed()`에 함수를 하나 추가해야 쓸 수 있다
 - 인덱스(venv·DB)는 **Vault 밖**(`~/.local/share/knowledge-search`) — 클라우드 동기화 폴더의 충돌 회피
+- `~/.local/share/knowledge-search/db`에 다른 도구가 만든 색인이 이미 있으면(설정 기록 `meta.json`이 없다) `--rebuild`가 멈춘다. 그 색인을 지우지 않기 위해서다
 - 원본 마크다운이 진실의 원천 — DB는 언제든 다시 만들 수 있는 캐시. 민감한 노트를 잘못 색인했다면 이 폴더의 `db/`를 지우고 다시 만든다. 같은 자리에 `db.old/`·`db.new/`가 남아 있으면 함께 지운다
